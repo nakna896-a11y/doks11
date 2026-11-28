@@ -71,3 +71,6 @@ button.on{background:#2ecc71;color:#000;font-weight:bold}
 #qo button.dim{opacity:.5}
 #qo button.give{text-align:center;font-weight:bold}
 @media(max-width:600px){#sitList{grid-template-columns:1fr}#exam{width:46vw;font-size:10px}#toast{top:56px}}
+
+/* версія 5.1 */
+#pass{display:none!important}
