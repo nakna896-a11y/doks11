@@ -33,7 +33,8 @@ function inStn(x, y) { const i = Math.round(x / B), j = Math.floor(y / B), rx = 
 function lightSt(i, j, ax) { const p = (S.time + (((i * 5 + j * 3) % 24) + 24) % 24) % 24; return ax === 'v' ? (p < 10 ? 'g' : p < 12 ? 'y' : 'r') : (p < 12 ? 'r' : p < 22 ? 'g' : 'y'); }
 function laneOf(ax, dir, idx) { return ax === 'v' ? idx * B + (dir > 0 ? LN : -LN) : idx * B + (dir > 0 ? -LN : LN); }
 function inBay(x, y) { const i = Math.round(x / B), j = Math.floor(y / B), rx = x - i * B, ry = y - j * B; if (rx > RW + .5 && rx < RW + 6.5 && ry >= 25 && ry <= 38 && hs(i, j, 1) > .6) return i + ',' + j; return null; }
-function onBuilding(x, y) { const mx = ((x % B) + B) % B, my = ((y % B) + B) % B; if (railB(Math.floor(x / B), Math.floor(y / B)) || tunB(Math.floor(x / B), Math.floor(y / B))) return false; return Math.min(mx, B - mx) > RW + 12 && Math.min(my, B - my) > RW + 12; }
+function tunSolid(x, y) { const j = Math.floor(y / B), ry = y - j * B; if (ry <= RW + 2 || ry >= B - RW - 2) return false; const f = Math.floor(x / B); for (const i of [f, f + 1]) if (hs(i, j, 22) > .93) { const d = Math.abs(x - i * B); if (d > RW - .6 && d < B - RW) return true; } return false; }
+function onBuilding(x, y) { if (tunSolid(x, y)) return true; const mx = ((x % B) + B) % B, my = ((y % B) + B) % B; if (railB(Math.floor(x / B), Math.floor(y / B)) || tunB(Math.floor(x / B), Math.floor(y / B))) return false; return Math.min(mx, B - mx) > RW + 12 && Math.min(my, B - my) > RW + 12; }
 const onRoad = (x, y) => { const mx = ((x % B) + B) % B, my = ((y % B) + B) % B; return Math.min(mx, B - mx) < RW || Math.min(my, B - my) < RW; };
 const night = () => Math.max(0, Math.min(1, -Math.sin(S.time * TAU / 240) * 2));
 const wxp = () => Math.floor(S.time / 80) % 6;
@@ -180,7 +181,7 @@ function busy(i, j, me, left) {
 }
 const PL = () => ({ x: S.x, y: S.y, h: S.h, v: Math.abs(S.speed) / 3.6, l: S.car.l, w: S.car.w, player: true });
 function blip(f, d, ty, v) { if (!AC) return; try { const o = AC.createOscillator(), g2 = AC.createGain(); o.type = ty || 'square'; o.frequency.value = f; g2.gain.setValueAtTime(v || .06, AC.currentTime); g2.gain.exponentialRampToValueAtTime(.001, AC.currentTime + d); o.connect(g2); g2.connect(AC.destination); o.start(); o.stop(AC.currentTime + d); } catch (e) { } }
-function say(t) { const e = $('pass'); e.textContent = '👩 Пасажир: ' + t; e.style.opacity = 1; clearTimeout(say.t); say.t = setTimeout(() => e.style.opacity = 0, 4500); }
+function say(t) { /* пасажира вимкнено */ }
 function sayFor(m) { if (!can('say', 7)) return; say(/ДТП|Зіткн|Збито|Наїзд/.test(m) ? 'Ааа! Ти ціла? Давай обережніше!' : /швидкості/.test(m) ? 'Ми кудись поспішаємо? Повільніше!' : /пішохо/.test(m) ? 'Там були люди! Дивись уважніше!' : /ремінь/.test(m) ? 'Пристебни ремінь, будь ласка!' : BAD[Math.random() * BAD.length | 0]); }
 function hurt(n) { breakPart(n); S.dmg = Math.min(100, S.dmg + n); if (S.dmg >= 50 && can('dm', 20)) toast('Авто сильно пошкоджене! Їдь на СТО', 'bad'); }
 function buildStatics() {
@@ -593,11 +594,7 @@ function render(cx2, w, h, cam, foc, mini) {
     for (let i = ci - 2; i <= ci + 2; i++) for (let j = cj - 2; j <= cj + 2; j++) {
       const cx = i * B, cy = j * B, dd = Math.hypot(cx - CX, cy - CY);
       if (rule(i, j, 'v') === 'round' && dd < 150) { const ring = (r, z, c) => flat(Array.from({ length: 20 }, (_, k) => [cx + Math.sin(k * TAU / 20) * r, cy + Math.cos(k * TAU / 20) * r, z]), c); ring(3.9, .05, '#c8c8c8'); ring(3.4, .06, sn === 2 ? '#eef3f6' : '#4f8a45'); }
-      if (hs(i, j, 22) > .93 && dd < 170) {
-        const ty0 = cy + RW + 2, ty1 = cy + B - RW - 2; rect(cx - RW, ty0, cx + RW, ty1, '#4a4a50', 5.5);
-        for (const e of [-1, 1]) { const wp = proj([[cx + e * RW, ty0, 0], [cx + e * RW, ty1, 0], [cx + e * RW, ty1, 5.5], [cx + e * RW, ty0, 5.5]]); if (wp) L.push({ d: 1e5, p: wp, c: 'rgb(105,105,112)' }); }
-        for (let y = ty0 + 6; y < ty1; y += 14) bill(cx, y, 5.3, (x, yy, k) => glow(x, yy, 1.6 * k, 'rgba(255,230,160,.8)'));
-      }
+      if (hs(i, j, 22) > .93 && Math.hypot(cx - CX, cy + 60 - CY) < 220) tunnel5(cx, cy);
       if (isWater(i - 1, j) && isWater(i, j) && dd < 170) { const by0 = cy + RW, by1 = cy + B - RW; for (const e of [-1, 1]) box(cx + e * (RW + .4), (by0 + by1) / 2, 0, .3, by1 - by0, 0, 1.1, [200, 200, 205], 0); }
       if (hs(i, j, 50) > .9 && dd < 150) { bill(cx + RW + 1.2, cy + 28, 0, (x, y, k) => sign('works', x, y, k)); bill(cx + RW + 1.2, cy + 34, 0, (x, y, k) => sign('limit30', x, y, k)); bill(cx - RW - 1.2, cy + 94, 0, (x, y, k) => sign('works', x, y, k)); bill(cx - RW - 1.2, cy + 88, 0, (x, y, k) => sign('limit30', x, y, k)); }
       if (hs(i, j, 31) > .8 && dd < 130) { box(cx + RW + 1.3, cy + 52, 0, 1.4, 4, 0, 2.4, [170, 195, 210], 0); bill(cx + RW + .8, cy + 47, 0, (x, y, k) => sign('bus', x, y, k)); }
@@ -659,7 +656,7 @@ function render(cx2, w, h, cam, foc, mini) {
       }
     }
     for (let i = ci - 2; i < ci + 2; i++) for (let j = cj - 2; j < cj + 2; j++) {
-      if (railB(i, j)) continue; const x0 = i * B + RW + 4, x1 = (i + 1) * B - RW - 4, y0 = j * B + RW + 4, y1 = (j + 1) * B - RW - 4;
+      if (railB(i, j) || tunB(i, j)) continue; const x0 = i * B + RW + 4, x1 = (i + 1) * B - RW - 4, y0 = j * B + RW + 4, y1 = (j + 1) * B - RW - 4;
       for (let t = 0; t < 5; t++) { const a = x0 + 10 + t * (x1 - x0 - 20) / 4, b = y0 + 10 + t * (y1 - y0 - 20) / 4; for (const [px, py] of [[a, y0], [a, y1], [x0, b], [x1, b]]) { if (Math.hypot(px - CX, py - CY) > 120) continue; bill(px, py, 0, (t + i + j) % 2 ? treeB : lampB); } }
     }
     for (const p of peds) bill(p.x, p.y, 0, (x, y, k) => pedB(p, x, y, k));
@@ -674,6 +671,50 @@ function render(cx2, w, h, cam, foc, mini) {
   if (!mini && wet && sn !== 2) { X.fillStyle = 'rgba(190,200,215,.15)'; X.fillRect(0, 0, w, h); X.strokeStyle = 'rgba(200,215,255,.5)'; X.beginPath(); for (let i = 0; i < (S.wipers ? 30 : 110); i++) { const x = Math.random() * w, y = Math.random() * h; X.moveTo(x, y); X.lineTo(x - 4, y + 14); } X.stroke(); }
   if (!mini && S.wipers) { const an = PI * (.15 + .7 * (.5 + .5 * Math.sin(S.time * 5))); X.strokeStyle = '#000'; X.lineWidth = 5; X.beginPath(); X.moveTo(w * .5, h); X.lineTo(w * .5 + Math.cos(PI + an) * h * .8, h + Math.sin(PI + an) * h * .8); X.stroke(); }
   if (!mini) screen5(w, h);
+}
+
+
+/* ---------- тунель v5.1: пагорб + труба; все полігони йдуть у відсортований список L ---------- */
+function tq(a, b, c, d, rgb, sh, bias) {
+  const p = proj([a, b, c, d]); if (!p) return;
+  const dd = Math.hypot(CX - (a[0] + b[0] + c[0] + d[0]) / 4, CY - (a[1] + b[1] + c[1] + d[1]) / 4) + (bias || 0);
+  L.push({ d: dd, p, c: fogc(rgb, sh, dd) });
+}
+function tunnel5(cx, cy) {
+  const y0 = cy + RW + 2, y1 = cy + B - RW - 2, H = 7, HC = 5.2, HW = B - RW, TW = 30;
+  const inside = Math.abs(CX - cx) < RW + .3 && CY > y0 - 1 && CY < y1 + 1;
+  const gr = S.season === 2 ? [225, 232, 236] : S.season === 1 ? [150, 125, 60] : [88, 135, 78];
+  if (inside) {
+    for (let y = y0, n = 0; y < y1; y += 6, n++) {
+      const yb = Math.min(y + 6, y1), wc = n % 2 ? [150, 150, 156] : [160, 160, 166];
+      for (const e of [-1, 1]) {
+        const x = cx + e * RW;
+        tq([x, y, 0], [x, yb, 0], [x, yb, .9], [x, y, .9], [60, 60, 66], .9);
+        tq([x, y, .9], [x, yb, .9], [x, yb, 1.15], [x, y, 1.15], [225, 190, 50], 1);
+        tq([x, y, 1.15], [x, yb, 1.15], [x, yb, HC], [x, y, HC], wc, .9);
+      }
+      tq([cx - RW, y, HC], [cx + RW, y, HC], [cx + RW, yb, HC], [cx - RW, yb, HC], [88, 88, 95], .8);
+    }
+    for (let y = y0 + 6; y < y1; y += 14) {
+      tq([cx - .8, y, HC - .03], [cx + .8, y, HC - .03], [cx + .8, y + .6, HC - .03], [cx - .8, y + .6, HC - .03], [255, 245, 200], 1, -3);
+      bill(cx, y, HC - .2, (x, yy, k) => glow(x, yy, 1.8 * k, 'rgba(255,230,160,.8)'));
+    }
+    return;
+  }
+  for (const e of [-1, 1]) {
+    if ((CX - cx - e * HW) * e * H + CZ * (HW - TW) <= 0) continue;
+    for (let y = y0; y < y1; y += 10) { const yb = Math.min(y + 10, y1); tq([cx + e * HW, y, 0], [cx + e * HW, yb, 0], [cx + e * TW, yb, H], [cx + e * TW, y, H], gr, .85); }
+  }
+  if (CZ > H) for (let y = y0; y < y1; y += 10) tq([cx - TW, y, H], [cx + TW, y, H], [cx + TW, Math.min(y + 10, y1), H], [cx - TW, Math.min(y + 10, y1), H], gr, 1);
+  for (const fy of [y0, y1]) {
+    if (fy === y0 ? CY >= y0 : CY <= y1) continue;
+    const cn = [140, 140, 146];
+    tq([cx - HW, fy, 0], [cx - RW, fy, 0], [cx - RW, fy, H], [cx - TW, fy, H], cn, .85);
+    tq([cx + RW, fy, 0], [cx + HW, fy, 0], [cx + TW, fy, H], [cx + RW, fy, H], cn, .85);
+    tq([cx - RW, fy, HC], [cx + RW, fy, HC], [cx + RW, fy, H], [cx - RW, fy, H], [118, 118, 124], .85);
+    tq([cx - RW, fy, 0], [cx + RW, fy, 0], [cx + RW, fy, HC], [cx - RW, fy, HC], [12, 12, 16], 1);
+    tq([cx - RW - .5, fy, HC], [cx + RW + .5, fy, HC], [cx + RW + .5, fy, HC + .5], [cx - RW - .5, fy, HC + .5], [225, 190, 50], 1, -1);
+  }
 }
 
 /* ---------- приладова панель ---------- */
@@ -765,7 +806,7 @@ function glassSnd() { for (let k = 0; k < 7; k++) tone(2200 + Math.random() * 30
 function barkSnd(x, y) { const v = .14 * volAt(x, y, 40); if (v < .01) return; for (const t of [0, .25]) tone(480, .12, 'sawtooth', v, t, 220); }
 
 /* ---------- пасажир ---------- */
-function chat(key, list, wait) { if (EX || !can('c_' + key, wait) || !can('c_any', 5)) return; say(rnd_(list)); }
+function chat(key, list, wait) { return; if (EX || !can('c_' + key, wait) || !can('c_any', 5)) return; say(rnd_(list)); }
 function passenger(dt, sp) {
   const accel = (sp - (S.sp0 || 0)) / Math.max(dt, .001); S.sp0 = sp;
   if (accel < -28 && sp > 12 && S.shake < .1) { chat('brake', ['Ой! Гальмуй плавніше!', 'Моя кава!', 'Попереджай, коли так гальмуєш!'], 15); if (can('screech', 2.5)) noise(.45, 1700, .12); }
