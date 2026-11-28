@@ -476,6 +476,7 @@ const flat = (P, c) => { const p = proj(P); if (p) fill(p, c); };
 const rect = (x0, y0, x1, y1, c, z = 0) => flat([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], c);
 function fogc(rgb, sh, d) { const t = Math.min(1, d / FOGD) ** 1.4, f = FOGC; return 'rgb(' + rgb.map((v, k) => Math.round(v * sh * (1 - t) + f[k] * t)) + ')'; }
 function box(cx, cy, yw, w, l, z0, z1, rgb, bias, win) {
+  if (tunSolid(cx, cy)) return;
   const s = Math.sin(yw), c = Math.cos(yw), hw = w / 2, hl = l / 2;
   const C = (a, b) => [cx + c * a * hw + s * b * hl, cy - s * a * hw + c * b * hl];
   for (const [p, q, nx, ny] of [[[-1, 1], [1, 1], s, c], [[1, 1], [1, -1], c, -s], [[1, -1], [-1, -1], -s, -c], [[-1, -1], [-1, 1], -c, s]]) {
@@ -483,18 +484,21 @@ function box(cx, cy, yw, w, l, z0, z1, rgb, bias, win) {
     if ((CX - mx) * nx + (CY - my) * ny <= 0) continue;
     const pp = proj([[a[0], a[1], z0], [b[0], b[1], z0], [b[0], b[1], z1], [a[0], a[1], z1]]); if (!pp) continue;
     const d = Math.hypot(CX - mx, CY - my) + bias; L.push({ d, p: pp, c: fogc(rgb, .75 + .25 * (nx * .5 + ny * .8), d) });
-    if (win && d < 200) {
-      const n = Math.min(6, Math.floor((z1 - z0) / 5)), hh = (z1 - z0) / n;
-      for (let r = 0; r < n; r++) {
-        const za = z0 + (r + .3) * hh, zb = za + hh * .45, lit = night() > .3 && hs(Math.round(mx), Math.round(my), r) > .5;
-        const x0 = a[0] + (b[0] - a[0]) * .08, y0 = a[1] + (b[1] - a[1]) * .08, x1 = a[0] + (b[0] - a[0]) * .92, y1 = a[1] + (b[1] - a[1]) * .92;
-        const wp = proj([[x0, y0, za], [x1, y1, za], [x1, y1, zb], [x0, y0, zb]]);
-        if (wp) L.push({ d: d - .05, p: wp, c: fogc(lit ? [255, 225, 130] : [60, 85, 115], 1, d) });
+    if (win && d < 230) {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]), H1 = z1 - z0, near = d < 70, rows = Math.max(1, Math.min(near ? 10 : 6, Math.floor((H1 - 1.5) / 3.2))), fh = (H1 - 1.6) / rows, cols = near ? Math.max(1, Math.min(12, Math.round(len / 3.6))) : 1, ni = night() > .3;
+      const pl = (t0, t1, za, zb, col, bb) => { const q = proj([[a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0, za], [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1, za], [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1, zb], [a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0, zb]]); if (q) L.push({ d: d - bb, p: q, c: col }); };
+      pl(0, 1, z0, z0 + Math.min(1.1, H1 * .2), fogc([rgb[0] * .6, rgb[1] * .6, rgb[2] * .66], 1, d), .04);
+      if (H1 > 6) pl(0, 1, z1 - .7, z1, fogc(rgb.map(v => Math.min(255, v * 1.14 + 6)), 1, d), .04);
+      for (let r = 0; r < rows; r++) for (let cc = 0; cc < cols; cc++) {
+        const za = z0 + 1.3 + r * fh, zb = za + fh * .58; if (zb > z1 - .8) continue;
+        const t0 = near ? (cc + .16) / cols : .06, t1 = near ? (cc + .84) / cols : .94, lit = ni && hs(Math.round(mx) + cc * 3, Math.round(my) + r, 3) > .45;
+        pl(t0, t1, za, zb, fogc(lit ? [255, 225, 130] : [60 + ((r + cc) % 3) * 8, 88, 118], 1, d), .06);
+        if (near && fh > 2) pl(t0 - .02, t1 + .02, za - .14, za, fogc([225, 225, 225], 1, d), .05);
       }
     }
   }
 }
-function bill(wx, wy, wz, fn) { const dx = wx - CX, dy = wy - CY, f = dx * SIN + dy * COS; if (f < .8 || f > 260) return; const r = dx * COS - dy * SIN, k = FOC / f; L.push({ d: f, f: () => fn(W2 + r * k, HOR + (CZ - wz) * k, k) }); }
+function bill(wx, wy, wz, fn) { if (tunSolid(wx, wy)) return; const dx = wx - CX, dy = wy - CY, f = dx * SIN + dy * COS; if (f < .8 || f > 260) return; const r = dx * COS - dy * SIN, k = FOC / f; L.push({ d: f, f: () => fn(W2 + r * k, HOR + (CZ - wz) * k, k) }); }
 function circ(x, y, r, c) { X.fillStyle = c; X.beginPath(); X.arc(x, y, r, 0, 7); X.fill(); }
 function txt(t, x, y, s, c) { X.fillStyle = c; X.font = 'bold ' + s + 'px sans-serif'; X.textAlign = 'center'; X.textBaseline = 'middle'; X.fillText(t, x, y); }
 function glow(x, y, r, c) { X.globalCompositeOperation = 'lighter'; const g2 = X.createRadialGradient(x, y, 0, x, y, r); g2.addColorStop(0, c); g2.addColorStop(1, 'rgba(0,0,0,0)'); X.fillStyle = g2; X.fillRect(x - r, y - r, r * 2, r * 2); X.globalCompositeOperation = 'source-over'; }
@@ -536,24 +540,36 @@ function pedB(p, x, y, k) {
   if (p.k === 3) { const sw = Math.sin(p.ph * 2) * .1 * Hh; X.fillStyle = p.col; X.fillRect(x - .5 * Hh, y - .65 * Hh, Hh, .4 * Hh); circ(x + .5 * Hh, y - .75 * Hh, .22 * Hh, p.col); X.strokeStyle = p.col; X.lineWidth = Math.max(1, .08 * Hh); X.beginPath(); X.moveTo(x - .4 * Hh, y - .3 * Hh); X.lineTo(x - .4 * Hh + sw, y); X.moveTo(x + .4 * Hh, y - .3 * Hh); X.lineTo(x + .4 * Hh - sw, y); X.stroke(); return; }
   if (p.k === 4) { X.fillStyle = '#d98cb3'; X.fillRect(x + .25 * Hh, y - .45 * Hh, .35 * Hh, .3 * Hh); circ(x + .32 * Hh, y - .1 * Hh, .07 * Hh, '#222'); circ(x + .55 * Hh, y - .1 * Hh, .07 * Hh, '#222'); }
   if (p.hit) { X.fillStyle = p.col; X.fillRect(x - Hh * .4, y - .15 * Hh, Hh * .8, .15 * Hh); return; }
-  const sw = Math.sin(p.ph) * .13 * Hh, hip = y - .5 * Hh, sh = y - .82 * Hh;
-  X.lineWidth = Math.max(1.5, .09 * Hh); X.strokeStyle = '#2b3350'; X.beginPath(); X.moveTo(x - .05 * Hh, hip); X.lineTo(x - .05 * Hh + sw, y); X.moveTo(x + .05 * Hh, hip); X.lineTo(x + .05 * Hh - sw, y); X.stroke();
-  X.fillStyle = p.col; X.fillRect(x - .13 * Hh, sh, .26 * Hh, hip - sh);
+  const sd = Array.from(String(p.col)).reduce((q, ch) => q + ch.charCodeAt(0), 0), sw = Math.sin(p.ph) * .13 * Hh, hip = y - .5 * Hh, sh = y - .82 * Hh, skin = ['#e8b896', '#c98f6a', '#8d5a3c'][sd % 3], hair = p.k === 2 ? '#bbb' : ['#2a1a10', '#5a3a1a', '#c9a14a', '#161616', '#7a2e1a'][sd % 5], pants = ['#2b3350', '#3a3a40', '#5a4632', '#1f3a4a'][sd % 4];
+  X.fillStyle = 'rgba(0,0,0,.22)'; X.beginPath(); X.ellipse(x, y, .3 * Hh, .06 * Hh, 0, 0, TAU); X.fill();
+  X.lineWidth = Math.max(1.5, .1 * Hh); X.strokeStyle = pants; X.beginPath(); X.moveTo(x - .05 * Hh, hip); X.lineTo(x - .05 * Hh + sw, y); X.moveTo(x + .05 * Hh, hip); X.lineTo(x + .05 * Hh - sw, y); X.stroke();
+  X.fillStyle = '#161616'; X.fillRect(x - .1 * Hh + sw, y - .03 * Hh, .1 * Hh, .035 * Hh); X.fillRect(x - sw, y - .03 * Hh, .1 * Hh, .035 * Hh);
+  X.fillStyle = p.col; X.fillRect(x - .14 * Hh, sh, .28 * Hh, hip - sh); X.fillStyle = 'rgba(0,0,0,.18)'; X.fillRect(x - .14 * Hh, hip - .06 * Hh, .28 * Hh, .06 * Hh);
+  if (sd % 3 === 0) { X.fillStyle = '#3b2a20'; X.fillRect(x + .12 * Hh, sh + .12 * Hh, .14 * Hh, .22 * Hh); }
   X.strokeStyle = p.col; X.beginPath(); X.moveTo(x - .13 * Hh, sh + .03 * Hh); X.lineTo(x - .15 * Hh - sw * .8, hip); X.moveTo(x + .13 * Hh, sh + .03 * Hh); X.lineTo(x + .15 * Hh + sw * .8, hip); X.stroke();
-  circ(x, y - .93 * Hh, .08 * Hh, '#e8b896'); if (p.k === 2) circ(x, y - .97 * Hh, .075 * Hh, '#bbb');
+  circ(x - .15 * Hh - sw * .8, hip + .01 * Hh, .035 * Hh, skin); circ(x + .15 * Hh + sw * .8, hip + .01 * Hh, .035 * Hh, skin);
+  circ(x, y - .93 * Hh, .085 * Hh, skin); X.fillStyle = hair; X.beginPath(); X.arc(x, y - .945 * Hh, .088 * Hh, PI, 0); X.fill();
+  if (sd % 7 === 0) { X.fillStyle = '#c0392b'; X.fillRect(x - .1 * Hh, y - 1.02 * Hh, .2 * Hh, .035 * Hh); }
+  if (raining() && S.season !== 2 && sd % 2 === 0) { X.fillStyle = ['#c0392b', '#2a6cf0', '#222'][sd % 3]; X.beginPath(); X.arc(x, y - 1.08 * Hh, .38 * Hh, PI, 0); X.fill(); X.strokeStyle = '#333'; X.lineWidth = Math.max(1, .02 * Hh); X.beginPath(); X.moveTo(x, y - 1.08 * Hh); X.lineTo(x, y - .8 * Hh); X.stroke(); }
 }
 function cycB(c, x, y, k) { if (TY[c.ty].sco) { X.strokeStyle = '#222'; X.lineWidth = Math.max(1.5, .07 * k); X.beginPath(); X.moveTo(x - .35 * k, y - .12 * k); X.lineTo(x + .3 * k, y - .12 * k); X.lineTo(x + .38 * k, y - 1.15 * k); X.stroke(); circ(x - .35 * k, y - .1 * k, .1 * k, '#111'); circ(x + .32 * k, y - .1 * k, .1 * k, '#111'); pedB({ k: 0, col: 'rgb(' + c.col + ')', ph: 0 }, x, y - .15 * k, k); return; } X.strokeStyle = '#222'; X.lineWidth = 2; X.beginPath(); X.ellipse(x, y - .35 * k, .07 * k, .35 * k, 0, 0, TAU); X.stroke(); pedB({ k: 0, col: c.col.length ? 'rgb(' + c.col + ')' : '#c33', ph: S.time * 5 }, x, y - .3 * k, k * .9); }
-function treeB(x, y, k) { if (k < 1.5) return; X.fillStyle = '#5a3a1a'; X.fillRect(x - .12 * k, y - 2 * k, .24 * k, 2 * k); const tc = S.season === 2 ? ['#e8eef0', '#fff', '#d5dde0'] : S.season === 1 ? ['#c4631a', '#e0932b', '#a8421a'] : ['#2d7a35', '#3a8f42', '#276b30']; circ(x, y - 3 * k, 1.5 * k, tc[0]); circ(x - .7 * k, y - 2.5 * k, k, tc[1]); circ(x + .7 * k, y - 2.6 * k, k, tc[2]); }
-function lampB(x, y, k) { if (k < 1.5) return; X.fillStyle = '#444'; X.fillRect(x - .06 * k, y - 5.5 * k, .12 * k, 5.5 * k); X.fillRect(x - .06 * k, y - 5.5 * k, .6 * k, .1 * k); if (nightV > .25) glow(x + .55 * k, y - 5.4 * k, 2.2 * k, 'rgba(255,220,140,.7)'); }
+function treeB(x, y, k) { if (k < 1.5) return; X.fillStyle = 'rgba(0,0,0,.2)'; X.beginPath(); X.ellipse(x, y, 1.3 * k, .25 * k, 0, 0, TAU); X.fill(); X.fillStyle = '#5a3a1a'; X.fillRect(x - .12 * k, y - 2.2 * k, .24 * k, 2.2 * k); const tc = S.season === 2 ? ['#e8eef0', '#fff', '#d5dde0'] : S.season === 1 ? ['#c4631a', '#e0932b', '#a8421a'] : ['#2d7a35', '#3a8f42', '#276b30']; circ(x, y - 3 * k, 1.5 * k, tc[0]); circ(x - .8 * k, y - 2.5 * k, 1.05 * k, tc[1]); circ(x + .8 * k, y - 2.6 * k, 1.05 * k, tc[2]); circ(x - .3 * k, y - 3.7 * k, .9 * k, tc[1]); circ(x + .4 * k, y - 3.4 * k, .7 * k, tc[0]); circ(x - .5 * k, y - 3.9 * k, .5 * k, 'rgba(255,255,255,.1)'); }
+function lampB(x, y, k) { if (k < 1.5) return; X.fillStyle = '#3a3a3e'; X.fillRect(x - .1 * k, y - .35 * k, .2 * k, .35 * k); X.fillRect(x - .055 * k, y - 5.5 * k, .11 * k, 5.2 * k); X.fillRect(x - .055 * k, y - 5.5 * k, .62 * k, .1 * k); X.fillStyle = nightV > .25 ? '#ffe9a8' : '#cfcfd4'; X.fillRect(x + .4 * k, y - 5.45 * k, .32 * k, .12 * k); if (nightV > .25) glow(x + .55 * k, y - 5.4 * k, 2.4 * k, 'rgba(255,220,140,.7)'); }
 function camB(x, y, k) { const r = .4 * k; if (r < 1.5) return; X.fillStyle = '#777'; X.fillRect(x - r * .08, y - 3.2 * k, r * .16, 3.2 * k); X.fillStyle = '#ccc'; X.fillRect(x - r * 1.3, y - 3.2 * k - r, r * 2.6, r * 1.4); circ(x, y - 3.2 * k - r * .3, r * .45, '#112'); circ(x + r * .8, y - 3.2 * k - r * .6, r * .15, S.time % 1 < .5 ? '#f33' : '#600'); }
 let nightV = 0;
 function carItems(c, mini) {
+  { const tb = tubeAt(c.x, c.y, 5); if (tb && tb !== tubeAt(CX, CY, -1)) return; }
   const T = TY[c.ty], s = Math.sin(c.h), co = Math.cos(c.h);
   let col = c.col; if (T.sbus) col = [245, 200, 20]; if (T.taxi) col = [235, 200, 30]; if (T.police) col = [235, 235, 240]; if (T.amb) col = [245, 245, 245];
   if (!mini) for (const sx of [-1, 1]) for (const sy of [-.62, .62]) box(c.x + co * sx * c.w * .5 + s * sy * c.l * .5, c.y - s * sx * c.w * .5 + co * sy * c.l * .5, c.h, .28, .75, 0, .6, [12, 12, 14], .2);
   box(c.x, c.y, c.h, c.w * .8, c.l * .9, .15, .45, [20, 20, 22], 0);
   box(c.x, c.y, c.h, c.w, c.l, .35, T.b, col, -.3);
   if (T.t) { const m = c.l * ((T.a + T.c) / 2 - .5); box(c.x + s * m, c.y + co * m, c.h, c.w * .88, c.l * (T.c - T.a), T.b, T.t, [80, 110, 140], -.6); }
+  { const pr = (a, b, w, l, z0, z1, rgb, bi) => box(c.x + s * b + co * a, c.y + co * b - s * a, c.h, w, l, z0, z1, rgb, bi), hl = c.l / 2;
+    if (!mini) flat(corners({ x: c.x, y: c.y, h: c.h, w: c.w + .5, l: c.l + .5 }).map(p => [p[0], p[1], .03]), 'rgba(0,0,0,.3)');
+    if (T.t) { const m = c.l * ((T.a + T.c) / 2 - .5); box(c.x + s * m, c.y + co * m, c.h, c.w * .84, c.l * (T.c - T.a) * .9, T.t - .05, T.t + .06, col.map(v => v * .9 | 0), -.9); }
+    pr(0, hl, c.w * .96, .2, .22, .42, [42, 42, 48], -1.3); pr(0, -hl, c.w * .96, .2, .22, .42, [42, 42, 48], -1.3);
+    if (!mini) { pr(0, hl + .07, .5, .04, .3, .4, [245, 245, 250], -1.5); pr(0, -hl - .07, .5, .04, .3, .4, [245, 245, 250], -1.5); if (T.t) { pr(0, hl + .03, c.w * .5, .05, .42, .58, [24, 24, 28], -1.2); for (const e of [-1, 1]) pr(e * (c.w / 2 + .1), c.l * .12, .14, .2, .9, 1, [36, 36, 40], -1); } } }
   if (T.taxi) box(c.x, c.y, c.h, .5, .3, T.t, T.t + .2, [250, 250, 200], -.8);
   if (T.police) box(c.x, c.y, c.h, .7, .25, T.t, T.t + .18, [30, 80, 230], -.8);
   if (T.amb) { box(c.x, c.y, c.h, c.w * 1.02, c.l * .5, 1, 1.3, [220, 30, 30], -.4); const bl = (S.time * 6 | 0) % 2; box(c.x, c.y, c.h, 1.2, .35, T.b, T.b + .2, bl ? [255, 40, 40] : [40, 80, 255], -.8); }
@@ -567,13 +583,26 @@ function carItems(c, mini) {
   if (!(c.dmg > 40)) lc(-1, 1, true); if (!(c.dmg > 70)) lc(1, 1, true); lc(-1, -1, false); lc(1, -1, false);
   if (c.dmg > 20) box(c.x + s * c.l * .46, c.y + co * c.l * .46, c.h, c.w * .6, .5, .5, T.b, [35, 35, 40], -1.2);
 }
+function bld(x, y, w, l, h, col, seed, wn) {
+  box(x, y, 0, w, l, 0, h, col, 0, wn); box(x, y, 0, w + .6, l + .6, h, h + .6, [col[0] * .8 | 0, col[1] * .8 | 0, col[2] * .85 | 0], -.5);
+  if (Math.hypot(x - CX, y - CY) < 160) { const q = hs(seed, h | 0, 74); box(x + (q - .5) * w * .5, y + (hs(seed, 5, 75) - .5) * l * .5, 0, 3, 2.2, h + .6, h + 1.8, [150, 152, 158], -.7); if (h > 25) box(x, y, 0, .5, .5, h + .6, h + 6 + q * 6, [190, 190, 195], -.8); }
+}
 function district(i, j, x0, x1, y0, y1, mx, my, sp, m1, m2, bc, bc2, wn) {
   const dk = dist_(i, j), cxm = (x0 + x1) / 2, cym = (y0 + y1) / 2;
   if (dk === 'private') { for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const hx = x0 + 20 + a * (x1 - x0 - 40), hy = y0 + 20 + b * (y1 - y0 - 40), r1 = hs(i + a, j + b, 70), big = hs(i + a, j + b, 71) > .6, w = big ? 18 : 11 + r1 * 3, d = big ? 15 : 9 + r1 * 2, hh = big ? 8 + r1 * 3 : 4.5 + r1 * 2, rc = [[140, 60, 50], [70, 90, 120], [90, 110, 70], [110, 80, 60]][(a + b * 2 + i + j + 40) % 4]; box(hx, hy, 0, w, d, 0, hh, BCOLS[(a * 2 + b + i + 50) % 5], 0, false); box(hx, hy, 0, w + 1.5, d + 1.5, hh, hh + 1.2, rc, -.5); box(hx, hy, 0, w * .6, d * .6, hh + 1.2, hh + 2.4 + (big ? 1.2 : 0), rc, -.6); if (hs(i + a, j + b, 73) > .5) box(hx + w * .5 + 3, hy, 0, 5, 6, 0, 3, [190, 190, 185], 0); } return; }
   if (dk === 'industry') { box(cxm, cym - 18, 0, x1 - x0 - 10, 30, 0, 8 + m1 * 6, [150, 152, 158], 0, false); box(cxm, cym + 22, 0, 30, 24, 0, 10 + m2 * 6, [135, 140, 150], 0, false); box(x1 - 10, y1 - 10, 0, 5, 5, 0, 30 + m1 * 15, [140, 70, 55], 0, false); return; }
-  const hm = dk === 'center' ? 40 : 10, hv = dk === 'center' ? 70 : 40, c1 = dk === 'center' ? [120, 150, 175] : bc, c2 = dk === 'center' ? [150, 160, 180] : bc2;
-  if (sp) { box(cxm - 20, my, 0, 36, y1 - y0, 0, hm + m1 * hv, c1, 0, wn); box(cxm + 20, my, 0, 36, y1 - y0, 0, hm + m2 * hv, c2, 0, wn); }
-  else { box(mx, cym - 20, 0, x1 - x0, 36, 0, hm + m1 * hv, c1, 0, wn); box(mx, cym + 20, 0, x1 - x0, 36, 0, hm + m2 * hv, c2, 0, wn); }
+  const hm = dk === 'center' ? 40 : 10, hv = dk === 'center' ? 70 : 40, CCs = [[120, 150, 175], [150, 165, 185], [95, 120, 145], [170, 175, 185]], c1 = dk === 'center' ? CCs[(hs(i, j, 3) * 4) | 0] : bc, c2 = dk === 'center' ? CCs[(hs(i, j, 4) * 4) | 0] : bc2;
+  const sd = i * 7 + j;
+  if (sp) { bld(cxm - 20, my, 36, y1 - y0, hm + m1 * hv, c1, sd, wn); bld(cxm + 20, my, 36, y1 - y0, hm + m2 * hv, c2, sd + 1, wn); }
+  else { bld(mx, cym - 20, x1 - x0, 36, hm + m1 * hv, c1, sd, wn); bld(mx, cym + 20, x1 - x0, 36, hm + m2 * hv, c2, sd + 1, wn); }
+}
+function skyline(w, h, foc, yaw, fog, wet) {
+  const mix = (r, g, b, t) => 'rgb(' + [r, g, b].map((v, q) => Math.round(v * (1 - t) + FOGC[q] * t)) + ')';
+  if (!fog && !wet) { const sx = W2 + angd(2.2, yaw) * foc; if (Math.abs(sx - W2) < w) glow(sx, HOR - h * .3, h * .16, 'rgba(255,240,190,.55)'); }
+  X.fillStyle = mix(95, 125, 110, .55); X.beginPath(); X.moveTo(0, HOR);
+  for (let x = 0; x <= w; x += 12) { const an = yaw + (x - W2) / foc; X.lineTo(x, HOR - h * (.035 + .02 * Math.sin(an * 3 + 1) + .014 * Math.sin(an * 8.1))); }
+  X.lineTo(w, HOR); X.fill();
+  for (let x = 0; x < w; x += 10) { const an = yaw + (x - W2) / foc, q = hs(Math.floor(an * 24), 3, 77), bh = h * (.02 + q * q * .075); X.fillStyle = mix(120 + q * 30, 130 + q * 25, 150 + q * 20, .62); X.fillRect(x, HOR - bh, 10.5, bh); }
 }
 function render(cx2, w, h, cam, foc, mini) {
   X = cx2; CX = cam.x; CY = cam.y; CZ = cam.z; SIN = Math.sin(cam.yaw); COS = Math.cos(cam.yaw); FOC = foc; W2 = w / 2; HOR = h * (cam.hor || .5); L = [];
@@ -582,10 +611,11 @@ function render(cx2, w, h, cam, foc, mini) {
   const R = mini ? 2 : 4, ci = Math.round(CX / B), cj = Math.round(CY / B), rc = sn === 2 ? '#6b6f78' : wet ? '#363940' : '#4b4b50';
   const sk = X.createLinearGradient(0, 0, 0, HOR); sk.addColorStop(0, fog ? '#b9bec4' : wet ? '#7f8fa3' : '#4f9be8'); sk.addColorStop(1, fog ? '#d3d6d8' : wet ? '#b9c4cf' : '#c4e4ff'); X.fillStyle = sk; X.fillRect(0, 0, w, HOR);
   if (!mini && !fog) for (let q = 0; q < 6; q++) { const sx = W2 + angd(q * 1.1 + .3, cam.yaw) * foc; if (Math.abs(sx - W2) > w) continue; const cy = HOR - h * (.2 + (q % 3) * .07); X.fillStyle = wet ? 'rgba(110,120,135,.9)' : 'rgba(255,255,255,.85)'; for (let m = 0; m < 4; m++) { X.beginPath(); X.ellipse(sx + (m - 1.5) * 34, cy + (m % 2) * 6, 40, 14, 0, 0, TAU); X.fill(); } }
+  if (!mini) skyline(w, h, foc, cam.yaw, fog, wet);
   X.fillStyle = sn === 2 ? '#dfe6ea' : sn === 1 ? '#7a7458' : wet ? '#58645a' : '#6a7a64'; X.fillRect(0, HOR, w, h - HOR);
   for (let i = ci - R; i < ci + R; i++) for (let j = cj - R; j < cj + R; j++) {
     const x0 = i * B + RW, x1 = (i + 1) * B - RW, y0 = j * B + RW, y1 = (j + 1) * B - RW;
-    rect(x0, y0, x1, y1, sn === 2 ? '#cfd6da' : '#a8a8a8'); const wi_ = isWater(i, j) ? 4.5 : 12; rect(x0 + wi_, y0 + wi_, x1 - wi_, y1 - wi_, isWater(i, j) ? '#2f78b5' : sn === 2 ? '#eef3f6' : sn === 1 ? '#9a8a3a' : '#4f8a45', .01);
+    rect(x0, y0, x1, y1, sn === 2 ? '#cfd6da' : '#a8a8a8'); { const cc = sn === 2 ? '#f2f5f7' : '#d8d8d3'; rect(x0, y0, x1, y0 + .35, cc, .012); rect(x0, y1 - .35, x1, y1, cc, .012); rect(x0, y0, x0 + .35, y1, cc, .012); rect(x1 - .35, y0, x1, y1, cc, .012); } const wi_ = isWater(i, j) ? 4.5 : 12; rect(x0 + wi_, y0 + wi_, x1 - wi_, y1 - wi_, isWater(i, j) ? '#2f78b5' : sn === 2 ? '#eef3f6' : sn === 1 ? '#9a8a3a' : '#4f8a45', .01);
   }
   for (let i = ci - R; i <= ci + R; i++) rect(i * B - RW, CY - 360, i * B + RW, CY + 360, rc, .02);
   for (let j = cj - R; j <= cj + R; j++) rect(CX - 360, j * B - RW, CX + 360, j * B + RW, rc, .02);
@@ -680,6 +710,11 @@ function tq(a, b, c, d, rgb, sh, bias) {
   const dd = Math.hypot(CX - (a[0] + b[0] + c[0] + d[0]) / 4, CY - (a[1] + b[1] + c[1] + d[1]) / 4) + (bias || 0);
   L.push({ d: dd, p, c: fogc(rgb, sh, dd) });
 }
+function tqs(a, b, c, d, rgb, sh, nu, nv, vr, bias) {
+  const P = (u, v) => [0, 1, 2].map(k => (1 - u) * (1 - v) * a[k] + u * (1 - v) * b[k] + u * v * c[k] + (1 - u) * v * d[k]);
+  for (let p = 0; p < nu; p++) for (let q = 0; q < nv; q++) { const t = 1 + (hs(p * 3 + a[0] | 0, q * 5 + a[1] | 0, 12) - .5) * (vr || 0); tq(P(p / nu, q / nv), P((p + 1) / nu, q / nv), P((p + 1) / nu, (q + 1) / nv), P(p / nu, (q + 1) / nv), rgb, sh * t, bias); }
+}
+const tubeAt = (x, y, m) => { const i = Math.round(x / B), j = Math.floor(y / B), ry = y - j * B; return hs(i, j, 22) > .93 && Math.abs(x - i * B) < RW + .3 && ry > RW + 2 + m && ry < B - RW - 2 - m ? i + ',' + j : null; };
 function tunnel5(cx, cy) {
   const y0 = cy + RW + 2, y1 = cy + B - RW - 2, H = 7, HC = 5.2, HW = B - RW, TW = 30;
   const inside = Math.abs(CX - cx) < RW + .3 && CY > y0 - 1 && CY < y1 + 1;
@@ -703,17 +738,18 @@ function tunnel5(cx, cy) {
   }
   for (const e of [-1, 1]) {
     if ((CX - cx - e * HW) * e * H + CZ * (HW - TW) <= 0) continue;
-    for (let y = y0; y < y1; y += 10) { const yb = Math.min(y + 10, y1); tq([cx + e * HW, y, 0], [cx + e * HW, yb, 0], [cx + e * TW, yb, H], [cx + e * TW, y, H], gr, .85); }
+    tqs([cx + e * HW, y0, 0], [cx + e * HW, y1, 0], [cx + e * TW, y1, H], [cx + e * TW, y0, H], gr, .85, 10, 6, .16, 0);
   }
-  if (CZ > H) for (let y = y0; y < y1; y += 10) tq([cx - TW, y, H], [cx + TW, y, H], [cx + TW, Math.min(y + 10, y1), H], [cx - TW, Math.min(y + 10, y1), H], gr, 1);
+  if (CZ > H) tqs([cx - TW, y0, H], [cx - TW, y1, H], [cx + TW, y1, H], [cx + TW, y0, H], gr, 1, 10, 6, .14, 0);
   for (const fy of [y0, y1]) {
     if (fy === y0 ? CY >= y0 : CY <= y1) continue;
     const cn = [140, 140, 146];
-    tq([cx - HW, fy, 0], [cx - RW, fy, 0], [cx - RW, fy, H], [cx - TW, fy, H], cn, .85);
-    tq([cx + RW, fy, 0], [cx + HW, fy, 0], [cx + TW, fy, H], [cx + RW, fy, H], cn, .85);
+    tqs([cx - HW, fy, 0], [cx - RW, fy, 0], [cx - RW, fy, H], [cx - TW, fy, H], cn, .85, 6, 3, .08, 0);
+    tqs([cx + RW, fy, 0], [cx + HW, fy, 0], [cx + TW, fy, H], [cx + RW, fy, H], cn, .85, 6, 3, .08, 0);
     tq([cx - RW, fy, HC], [cx + RW, fy, HC], [cx + RW, fy, H], [cx - RW, fy, H], [118, 118, 124], .85);
     tq([cx - RW, fy, 0], [cx + RW, fy, 0], [cx + RW, fy, HC], [cx - RW, fy, HC], [12, 12, 16], 1);
     tq([cx - RW - .5, fy, HC], [cx + RW + .5, fy, HC], [cx + RW + .5, fy, HC + .5], [cx - RW - .5, fy, HC + .5], [225, 190, 50], 1, -1);
+    bill(cx, fy + (fy === y0 ? -.7 : .7), H + .1, (x, y, k) => { if (k < 1) return; X.fillStyle = '#14406e'; X.fillRect(x - 3 * k, y - 1.5 * k, 6 * k, 1.5 * k); txt('ТУНЕЛЬ', x, y - .75 * k, .72 * k, '#fff'); });
   }
 }
 
@@ -727,7 +763,7 @@ function mallSolid(x, y) { const l = lotAt(x, y); return !!l && mallB(l.i, l.j) 
 const LOTS = {};
 function lotSpots(i, j) {
   const k = i + ',' + j; if (LOTS[k]) return LOTS[k];
-  const a = [], x0 = i * B + RW, yb = (j + 1) * B - RW - (mallB(i, j) ? 44 : 0); let y = j * B + RW + 3, r = 0;
+  const a = [], x0 = i * B + RW, yb = (j + 1) * B - RW - (mallB(i, j) ? 52 : 0); let y = j * B + RW + 3, r = 0;
   while (y + 5 <= yb - 2) {
     for (let n = 0; n < 27; n++) { const x = x0 + 17 + 2.7 * n, o = hs(i * 31 + n, j * 17 + r, 63) > .2, q = hs(i * 13 + n, j * 7 + r, 64); a.push({ x, y: y + 2.5, n, o, c: o ? { x, y: y + 2.5, h: r % 2 ? PI : 0, l: 4.4, w: 1.8, v: 0, ty: q > .9 ? 2 : q > .72 ? 1 : 0, col: COLS[(q * 100 | 0) % 8], brake: false, dmg: 0, lot: 1 } : null }); }
     y += 5; if (r % 2 === 0) y += 6.5; r++;
@@ -737,8 +773,17 @@ function lotSpots(i, j) {
 function lotStat() { const ci = Math.floor(S.x / B), cj = Math.floor(S.y / B); for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) if (lotB(i, j)) for (const s of lotSpots(i, j)) if (s.c && Math.hypot(s.x - S.x, s.y - S.y) < 110) STAT.push(s.c); }
 function firB(x, y, k) { if (k < 1.5) return; X.fillStyle = '#5a3a1a'; X.fillRect(x - .1 * k, y - .9 * k, .2 * k, .9 * k); const sn = S.season === 2; for (let q = 0; q < 4; q++) { const w = (1.5 - q * .3) * k, yb = y - (.8 + q * 1.3) * k; X.fillStyle = sn ? (q % 2 ? '#e8eef0' : '#cfdde0') : q % 2 ? '#1f5a34' : '#256b3c'; X.beginPath(); X.moveTo(x - w, yb); X.lineTo(x + w, yb); X.lineTo(x, yb - 1.9 * k); X.fill(); } }
 const MALLN = ['ТРЦ «Галактика»', 'ТЦ «Мега-Сіті»', 'ТРЦ «Аврора»', 'ТЦ «Дніпро Молл»', 'ТРЦ «Оазис»'], MALLC = [[205, 90, 60], [70, 130, 190], [150, 70, 160], [60, 160, 120], [225, 175, 50]];
-const SHOPS = [['🛒 Фреш Маркет', '#2e8b3d'], ['💊 Аптека 24', '#1f9d8b'], ['☕ Кав’ярня Лате', '#7a4a2b'], ['🍕 Піца Мама', '#c0392b'], ['📱 Техно-Лайф', '#2a6cf0'], ['👕 Модний Дім', '#8e44ad'], ['🥖 Пекарня', '#d98e2b'], ['🏦 Банк Захід', '#16467a'], ['💈 Барбершоп', '#333'], ['📚 Книгарня', '#a0522d']];
-function shopSign(s, x, y, k) { if (k < 1.3) return; const w = 4.2 * k, h = 1.1 * k; X.fillStyle = '#222'; X.fillRect(x - w / 2 - .06 * k, y - h - .06 * k, w + .12 * k, h + .12 * k); X.fillStyle = s[1]; X.fillRect(x - w / 2, y - h, w, h * .96); txt(s[0], x, y - h / 2, .46 * k, '#fff'); }
+const SHOPS0 = [['🛒 Фреш Маркет', '#2e8b3d'], ['💊 Аптека 24', '#1f9d8b'], ['☕ Кав’ярня Лате', '#7a4a2b'], ['🍕 Піца Мама', '#c0392b'], ['📱 Техно-Лайф', '#2a6cf0'], ['👕 Модний Дім', '#8e44ad'], ['🥖 Пекарня', '#d98e2b'], ['🏦 Банк Захід', '#16467a'], ['💈 Барбершоп', '#333'], ['📚 Книгарня', '#a0522d']];
+const SHOPS = SHOPS0.map(q => [q[0], q[1], [1, 3, 5].map(k => parseInt(q[1].substr(k, 2), 16))]);
+function shopSign(s, x, y, k) { if (k < 1.3) return; const w = 6.6 * k, h = 1.15 * k; if (nightV > .25) glow(x, y - h / 2, 4.5 * k, s[1] + '88'); X.fillStyle = '#1a1a1e'; X.fillRect(x - w / 2 - .08 * k, y - h - .08 * k, w + .16 * k, h + .16 * k); X.fillStyle = s[1]; X.fillRect(x - w / 2, y - h, w, h); X.fillStyle = 'rgba(255,255,255,.16)'; X.fillRect(x - w / 2, y - h, w, h * .3); txt(s[0], x + .03 * k, y - h / 2 + .03 * k, .5 * k, 'rgba(0,0,0,.45)'); txt(s[0], x, y - h / 2, .5 * k, '#fff'); }
+function shopFront(i, j, vert, f, t, side, n) {
+  const sh = SHOPS[(hs(i * 7 + n, j * 5 + n, 66) * SHOPS.length) | 0], P = (tt, z, off) => vert ? [f + side * off, t + tt, z] : [t + tt, f + side * off, z], ni = night() > .3;
+  const mid = P(4.5, 0, 0); if (Math.hypot(mid[0] - CX, mid[1] - CY) > 75 || ((vert ? CX : CY) - f) * side <= 0) return;
+  tq(P(.8, .35, .06), P(8.2, .35, .06), P(8.2, 2.7, .06), P(.8, 2.7, .06), ni ? [255, 222, 150] : [70, 105, 135], 1, -1);
+  tq(P(5.9, .05, .1), P(7.9, .05, .1), P(7.9, 2.5, .1), P(5.9, 2.5, .1), [38, 42, 52], 1, -1.5);
+  for (let q = 0; q < 4; q++) tq(P(.4 + q * 2.1, 2.95, .08), P(2.5 + q * 2.1, 2.95, .08), P(2.5 + q * 2.1, 2.4, 1.5), P(.4 + q * 2.1, 2.4, 1.5), q % 2 ? [244, 244, 244] : sh[2], .95, -1.8);
+  bill(mid[0] + (vert ? side * .4 : 0), mid[1] + (vert ? 0 : side * .4), 3.1, (x, y, k) => shopSign(sh, x, y, k));
+}
 function lotDraw(i, j, x0, x1, y0, y1, dd, mini) {
   const mall = mallB(i, j); rect(x0, y0, x1, y1, S.season === 2 ? '#9aa0a6' : '#3d3d42', .015);
   if (!mini && dd < 170) {
@@ -747,14 +792,20 @@ function lotDraw(i, j, x0, x1, y0, y1, dd, mini) {
     if (Math.hypot(x0 - CX, y0 - CY) < 130) bill(x0 + 2, y0 + 3, 0, (x, y, k) => sign('parking', x, y, k));
   }
   if (!mall) return;
-  const a = x0 + 10, b = x1 - 10, ya = y1 - 44, yb = y1 - 6, cm = (a + b) / 2, cn = (ya + yb) / 2, c = MALLC[(hs(i, j, 67) * 5) | 0], nm = MALLN[(hs(i, j, 68) * 5) | 0];
-  box(cm, cn, 0, b - a, yb - ya, 0, 14, c, 0, !mini); box(cm, cn, 0, b - a + 1, yb - ya + 1, 14, 15, [60, 60, 70], -.5);
+  const a = x0 + 10, b = x1 - 10, ya = y1 - 44, yb = y1 - 6, cm = (a + b) / 2, cn = (ya + yb) / 2, c = MALLC[(hs(i, j, 67) * 5) | 0], nm = MALLN[(hs(i, j, 68) * 5) | 0], dk = c.map(v => v * .72 | 0), lt = c.map(v => Math.min(255, v * 1.12 + 20)), ni = night();
+  rect(a - 3, ya - 7, b + 3, ya, '#bdb6a6', .02);
+  box(cm, cn, 0, b - a, yb - ya, 0, 14, c, 0, !mini); box(cm, cn, 0, b - a + 1.2, yb - ya + 1.2, 14, 15.2, dk, -.5);
+  if (!mini && Math.hypot(cm - CX, cn - CY) < 170) { box(cm - 12, cn - 8, 0, 14, 10, 15.2, 17, [150, 152, 158], -.7); box(cm + 14, cn + 6, 0, 10, 8, 15.2, 16.5, [150, 152, 158], -.7); }
   if (CY < ya) {
-    tq([cm - 8, ya - .05, 0], [cm + 8, ya - .05, 0], [cm + 8, ya - .05, 5], [cm - 8, ya - .05, 5], [35, 65, 90], 1, -3);
-    tq([a, ya - .05, 9], [b, ya - .05, 9], [b, ya - .05, 10.5], [a, ya - .05, 10.5], [245, 245, 250], 1, -3);
-    box(cm, ya - 2, 0, 18, 4, 5, 5.4, [230, 230, 235], -1);
-    bill(cm, ya - .8, 11.5, (x, y, k) => { if (k < .8) return; const w = 15 * k, h = 2.6 * k; X.fillStyle = '#111'; X.fillRect(x - w / 2, y - h, w, h); X.fillStyle = '#fff'; txt(nm, x, y - h / 2, 1.05 * k, '#fff'); });
+    tqs([a, ya - .06, 0], [b, ya - .06, 0], [b, ya - .06, 9.5], [a, ya - .06, 9.5], ni > .3 ? [255, 225, 150] : [52, 92, 118], 1, 8, 2, .1, -2.5);
+    tq([a, ya - .08, 9.5], [b, ya - .08, 9.5], [b, ya - .08, 11.4], [a, ya - .08, 11.4], lt, 1, -2.6);
+    tq([a, ya - .08, 12.4], [b, ya - .08, 12.4], [b, ya - .08, 13.2], [a, ya - .08, 13.2], dk, 1, -2.6);
+    if (!mini) for (let x = a + 1; x < b; x += 9) box(x, ya - .5, 0, 1.1, 1.1, 0, 9.6, [244, 244, 248], -1.6);
+    tq([cm - 7, ya - .12, 0], [cm + 7, ya - .12, 0], [cm + 7, ya - .12, 4.6], [cm - 7, ya - .12, 4.6], ni > .3 ? [255, 240, 190] : [38, 70, 96], 1, -3.2);
+    box(cm, ya - 3, 0, 18, 6, 5, 5.5, [236, 236, 240], -1.2); for (const e of [-8, 8]) box(cm + e, ya - 5.6, 0, .6, .6, 0, 5, [225, 225, 230], -1.3);
+    bill(cm, ya - .8, 15.5, (x, y, k) => { if (k < .8) return; const w = 16 * k, h = 2.8 * k; if (ni > .25) glow(x, y - h / 2, 11 * k, 'rgba(255,225,150,.45)'); X.fillStyle = '#0d0d12'; X.fillRect(x - w / 2 - .15 * k, y - h - .15 * k, w + .3 * k, h + .3 * k); X.fillStyle = 'rgb(' + c + ')'; X.fillRect(x - w / 2, y - h, w, h); txt(nm, x, y - h / 2, 1.05 * k, '#fff'); });
   }
+  if (!mini) for (const fx of [a + 2, b - 2]) { box(fx, ya - 5, 0, .15, .15, 0, 9, [200, 200, 205], -1); box(fx + .7, ya - 5, 0, 1.3, .06, 7.6, 8.9, c, -1.2); }
 }
 function parkDraw(i, j, x0, x1, y0, y1, dd, mini) {
   const a = x0 + 12, b = x1 - 12, c = y0 + 12, d = y1 - 12, mx = (a + b) / 2, my = (c + d) / 2, sn = S.season;
@@ -776,9 +827,9 @@ function city6(mini, ci, cj) {
     if (lotB(i, j)) lotDraw(i, j, x0, x1, y0, y1, dd, mini);
     else if (parkB(i, j)) parkDraw(i, j, x0, x1, y0, y1, dd, mini);
     else if (!mini && dd < 120 && !railB(i, j) && !tunB(i, j) && !isWater(i, j) && !(hs(i, j, 8) > .88) && ['center', 'normal'].includes(dist_(i, j))) {
-      const sp = hs(i, j, 2) > .5, put = (x, y, n) => { const sh = SHOPS[(hs(i * 7 + n, j * 5 + n, 66) * SHOPS.length) | 0]; bill(x, y, 2.6, (px, py, k) => shopSign(sh, px, py, k)); };
-      if (sp) for (let y = y0 + 18, n = 0; y < y1 - 12; y += 18, n++) { put(mx - 39, y, n); put(mx + 39, y, n + 9); }
-      else for (let x = x0 + 18, n = 0; x < x1 - 12; x += 18, n++) { put(x, my - 39, n); put(x, my + 39, n + 9); }
+      const sp = hs(i, j, 2) > .5;
+      if (sp) for (let y = y0 + 14, n = 0; y + 9 < y1 - 12; y += 10, n++) { shopFront(i, j, true, mx - 38, y, -1, n); shopFront(i, j, true, mx + 38, y, 1, n + 9); }
+      else for (let x = x0 + 14, n = 0; x + 9 < x1 - 12; x += 10, n++) { shopFront(i, j, false, my - 38, x, -1, n); shopFront(i, j, false, my + 38, x, 1, n + 9); }
     }
   }
   if (DR.car && Math.hypot(DR.car.x - CX, DR.car.y - CY) < 220) { carItems(DR.car, mini); const d = doorObj(); box(d.x, d.y, d.h, .12, 1.1, .35, 1.15, DR.car.col, -.5); }
