@@ -28,13 +28,13 @@ function segKind(x, y) { const i = Math.round(x / B), j = Math.floor(y / B), ry 
 const xoff = (i, j) => (((i * 7 + j * 3) % 50) + 50) % 50;
 function xingClosed(i, j) { const u = (S.time + xoff(i, j)) % 50; return u > 4 && u < 24; }
 function trainFront(i, j) { const u = (S.time + xoff(i, j)) % 50; return u >= 10 && u <= 23 ? (i - 1) * B + RW + (u - 10) * 22 : null; }
-function curLimit() { const bi = Math.floor(S.x / B), bj = Math.floor(S.y / B); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const i = bi + a, j = bj + b; if (hs(i, j, 8) > .88 && S.x > i * B - 20 && S.x < (i + 1) * B + 20 && S.y > j * B - 20 && S.y < (j + 1) * B + 20) return 20; } const wi = Math.round(S.x / B), wj = Math.floor(S.y / B), wy = S.y - wj * B; if (hs(wi, wj, 50) > .9 && Math.abs(S.x - wi * B) < RW && wy > 25 && wy < 95) return 30; if (segKind(S.x, S.y)) return 40; return 50; }
+function curLimit() { if (lotAt(S.x, S.y)) return 20; const bi = Math.floor(S.x / B), bj = Math.floor(S.y / B); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const i = bi + a, j = bj + b; if (hs(i, j, 8) > .88 && S.x > i * B - 20 && S.x < (i + 1) * B + 20 && S.y > j * B - 20 && S.y < (j + 1) * B + 20) return 20; } const wi = Math.round(S.x / B), wj = Math.floor(S.y / B), wy = S.y - wj * B; if (hs(wi, wj, 50) > .9 && Math.abs(S.x - wi * B) < RW && wy > 25 && wy < 95) return 30; if (segKind(S.x, S.y)) return 40; return 50; }
 function inStn(x, y) { const i = Math.round(x / B), j = Math.floor(y / B), rx = x - i * B, ry = y - j * B; return rx < -RW - .5 && rx > -RW - 8 && ry >= 25 && ry <= 38 && hs(i, j, 7) > .82; }
 function lightSt(i, j, ax) { const p = (S.time + (((i * 5 + j * 3) % 24) + 24) % 24) % 24; return ax === 'v' ? (p < 10 ? 'g' : p < 12 ? 'y' : 'r') : (p < 12 ? 'r' : p < 22 ? 'g' : 'y'); }
 function laneOf(ax, dir, idx) { return ax === 'v' ? idx * B + (dir > 0 ? LN : -LN) : idx * B + (dir > 0 ? -LN : LN); }
 function inBay(x, y) { const i = Math.round(x / B), j = Math.floor(y / B), rx = x - i * B, ry = y - j * B; if (rx > RW + .5 && rx < RW + 6.5 && ry >= 25 && ry <= 38 && hs(i, j, 1) > .6) return i + ',' + j; return null; }
 function tunSolid(x, y) { const j = Math.floor(y / B), ry = y - j * B; if (ry <= RW + 2 || ry >= B - RW - 2) return false; const f = Math.floor(x / B); for (const i of [f, f + 1]) if (hs(i, j, 22) > .93) { const d = Math.abs(x - i * B); if (d > RW - .6 && d < B - RW) return true; } return false; }
-function onBuilding(x, y) { if (tunSolid(x, y)) return true; const mx = ((x % B) + B) % B, my = ((y % B) + B) % B; if (railB(Math.floor(x / B), Math.floor(y / B)) || tunB(Math.floor(x / B), Math.floor(y / B))) return false; return Math.min(mx, B - mx) > RW + 12 && Math.min(my, B - my) > RW + 12; }
+function onBuilding(x, y) { if (lotAt(x, y)) return mallSolid(x, y); if (tunSolid(x, y)) return true; const mx = ((x % B) + B) % B, my = ((y % B) + B) % B; if (railB(Math.floor(x / B), Math.floor(y / B)) || tunB(Math.floor(x / B), Math.floor(y / B))) return false; return Math.min(mx, B - mx) > RW + 12 && Math.min(my, B - my) > RW + 12; }
 const onRoad = (x, y) => { const mx = ((x % B) + B) % B, my = ((y % B) + B) % B; return Math.min(mx, B - mx) < RW || Math.min(my, B - my) < RW; };
 const night = () => Math.max(0, Math.min(1, -Math.sin(S.time * TAU / 240) * 2));
 const wxp = () => Math.floor(S.time / 80) % 6;
@@ -185,7 +185,7 @@ function say(t) { /* пасажира вимкнено */ }
 function sayFor(m) { if (!can('say', 7)) return; say(/ДТП|Зіткн|Збито|Наїзд/.test(m) ? 'Ааа! Ти ціла? Давай обережніше!' : /швидкості/.test(m) ? 'Ми кудись поспішаємо? Повільніше!' : /пішохо/.test(m) ? 'Там були люди! Дивись уважніше!' : /ремінь/.test(m) ? 'Пристебни ремінь, будь ласка!' : BAD[Math.random() * BAD.length | 0]); }
 function hurt(n) { breakPart(n); S.dmg = Math.min(100, S.dmg + n); if (S.dmg >= 50 && can('dm', 20)) toast('Авто сильно пошкоджене! Їдь на СТО', 'bad'); }
 function buildStatics() {
-  STAT.length = 0; const ci = Math.round(S.x / B), cj = Math.round(S.y / B);
+  STAT.length = 0; lotStat(); const ci = Math.round(S.x / B), cj = Math.round(S.y / B);
   for (let i = ci - 2; i <= ci + 2; i++) for (let j = cj - 2; j <= cj + 2; j++) {
     const cx = i * B, cy = j * B;
     if (hs(i, j, 50) > .9) for (let k = 0; k < 6; k++) STAT.push({ x: cx + 3.5, y: cy + 47.5 + 5 * k, h: 0, l: 5, w: 3.2, ob: 1, v: 0 });
@@ -569,7 +569,7 @@ function carItems(c, mini) {
 }
 function district(i, j, x0, x1, y0, y1, mx, my, sp, m1, m2, bc, bc2, wn) {
   const dk = dist_(i, j), cxm = (x0 + x1) / 2, cym = (y0 + y1) / 2;
-  if (dk === 'private') { for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const hx = x0 + 20 + a * (x1 - x0 - 40), hy = y0 + 20 + b * (y1 - y0 - 40), hh = 5 + hs(i + a, j + b, 70) * 2; box(hx, hy, 0, 14, 12, 0, hh, BCOLS[(a * 2 + b + i + 50) % 5], 0, false); box(hx, hy, 0, 15.5, 13.5, hh, hh + 1.2, [140, 60, 50], -.5); box(hx, hy, 0, 9, 8, hh + 1.2, hh + 2.4, [120, 50, 45], -.6); } return; }
+  if (dk === 'private') { for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const hx = x0 + 20 + a * (x1 - x0 - 40), hy = y0 + 20 + b * (y1 - y0 - 40), r1 = hs(i + a, j + b, 70), big = hs(i + a, j + b, 71) > .6, w = big ? 18 : 11 + r1 * 3, d = big ? 15 : 9 + r1 * 2, hh = big ? 8 + r1 * 3 : 4.5 + r1 * 2, rc = [[140, 60, 50], [70, 90, 120], [90, 110, 70], [110, 80, 60]][(a + b * 2 + i + j + 40) % 4]; box(hx, hy, 0, w, d, 0, hh, BCOLS[(a * 2 + b + i + 50) % 5], 0, false); box(hx, hy, 0, w + 1.5, d + 1.5, hh, hh + 1.2, rc, -.5); box(hx, hy, 0, w * .6, d * .6, hh + 1.2, hh + 2.4 + (big ? 1.2 : 0), rc, -.6); if (hs(i + a, j + b, 73) > .5) box(hx + w * .5 + 3, hy, 0, 5, 6, 0, 3, [190, 190, 185], 0); } return; }
   if (dk === 'industry') { box(cxm, cym - 18, 0, x1 - x0 - 10, 30, 0, 8 + m1 * 6, [150, 152, 158], 0, false); box(cxm, cym + 22, 0, 30, 24, 0, 10 + m2 * 6, [135, 140, 150], 0, false); box(x1 - 10, y1 - 10, 0, 5, 5, 0, 30 + m1 * 15, [140, 70, 55], 0, false); return; }
   const hm = dk === 'center' ? 40 : 10, hv = dk === 'center' ? 70 : 40, c1 = dk === 'center' ? [120, 150, 175] : bc, c2 = dk === 'center' ? [150, 160, 180] : bc2;
   if (sp) { box(cxm - 20, my, 0, 36, y1 - y0, 0, hm + m1 * hv, c1, 0, wn); box(cxm + 20, my, 0, 36, y1 - y0, 0, hm + m2 * hv, c2, 0, wn); }
@@ -632,11 +632,11 @@ function render(cx2, w, h, cam, foc, mini) {
     const mx = (i + .5) * B, my = (j + .5) * B; if (Math.hypot(mx - CX, my - CY) > (mini ? 170 : 340) || railB(i, j) || tunB(i, j) || isWater(i, j)) continue;
     const x0 = i * B + RW + 12, x1 = (i + 1) * B - RW - 12, y0 = j * B + RW + 12, y1 = (j + 1) * B - RW - 12, sp = hs(i, j, 2) > .5, m1 = hs(i, j, 3), m2 = hs(i, j, 4), sch = hs(i, j, 8) > .88;
     const bc = sch ? [245, 215, 90] : BCOLS[(hs(i, j, 5) * 5) | 0], bc2 = BCOLS[(hs(i, j, 6) * 5) | 0], wn = !mini;
-    district(i, j, x0, x1, y0, y1, mx, my, sp, m1, m2, bc, bc2, wn);
+    if (!lotB(i, j) && !parkB(i, j)) district(i, j, x0, x1, y0, y1, mx, my, sp, m1, m2, bc, bc2, wn);
     if (sch && !mini && Math.hypot(mx - CX, my - CY) < 160) for (const [px, py] of [[i * B + RW + 1.5, j * B + RW + 1.5], [(i + 1) * B - RW - 1.5, j * B + RW + 1.5], [i * B + RW + 1.5, (j + 1) * B - RW - 1.5], [(i + 1) * B - RW - 1.5, (j + 1) * B - RW - 1.5]]) { bill(px, py, 0, (x, y, k) => sign('school', x, y, k)); bill(px + 1.8, py + 1.8, 0, (x, y, k) => sign('limit20', x, y, k)); }
   }
   for (const c of cars) { if (Math.hypot(c.x - CX, c.y - CY) < (mini ? 150 : 260)) { if (c.cyc) bill(c.x, c.y, 0, (x, y, k) => cycB(c, x, y, k)); else carItems(c, mini); } }
-  for (const o of STAT) if (Math.hypot(o.x - CX, o.y - CY) < 140) { if (o.ob) box(o.x, o.y, 0, o.w, o.l, 0, 1, (o.y / 5 | 0) % 2 ? [235, 120, 20] : [240, 240, 240], 0); else carItems(o, mini); }
+  for (const o of STAT) if (Math.hypot(o.x - CX, o.y - CY) < 140) { if (o.ob) box(o.x, o.y, 0, o.w, o.l, 0, 1, (o.y / 5 | 0) % 2 ? [235, 120, 20] : [240, 240, 240], 0); else if (o.lot && Math.hypot(o.x - CX, o.y - CY) > 45) box(o.x, o.y, o.h, o.w, o.l, .2, 1.3, o.col, 0); else carItems(o, mini); }
   for (const t of trams) for (let k = 0; k < 3; k++) { const tx = t.x - t.dir * k * 8.6; box(tx, t.y, PI / 2, 2.4, 8.4, .5, 3.4, k ? [235, 235, 240] : [215, 45, 45], 0); box(tx, t.y, PI / 2, 2.46, 8.2, 1.6, 2.6, [60, 85, 115], -.5); }
   if (S.pol) { carItems(S.pol.car, mini); if (!mini) bill(S.pol.x, S.pol.y, 0, (x, y, k) => regB('y', x, y, k)); }
   if (S.view === 2 && !mini) carItems({ x: S.x, y: S.y, h: S.h, ty: S.car.ty, w: S.car.w, l: S.car.l, col: S.car.col, brake: !!keys.ArrowDown, dmg: S.dmg }, false);
@@ -656,13 +656,13 @@ function render(cx2, w, h, cam, foc, mini) {
       }
     }
     for (let i = ci - 2; i < ci + 2; i++) for (let j = cj - 2; j < cj + 2; j++) {
-      if (railB(i, j) || tunB(i, j)) continue; const x0 = i * B + RW + 4, x1 = (i + 1) * B - RW - 4, y0 = j * B + RW + 4, y1 = (j + 1) * B - RW - 4;
-      for (let t = 0; t < 5; t++) { const a = x0 + 10 + t * (x1 - x0 - 20) / 4, b = y0 + 10 + t * (y1 - y0 - 20) / 4; for (const [px, py] of [[a, y0], [a, y1], [x0, b], [x1, b]]) { if (Math.hypot(px - CX, py - CY) > 120) continue; bill(px, py, 0, (t + i + j) % 2 ? treeB : lampB); } }
+      if (railB(i, j) || tunB(i, j) || lotB(i, j)) continue; const x0 = i * B + RW + 4, x1 = (i + 1) * B - RW - 4, y0 = j * B + RW + 4, y1 = (j + 1) * B - RW - 4;
+      for (let t = 0; t < 5; t++) { const a = x0 + 10 + t * (x1 - x0 - 20) / 4, b = y0 + 10 + t * (y1 - y0 - 20) / 4; for (const [px, py] of [[a, y0], [a, y1], [x0, b], [x1, b]]) { if (Math.hypot(px - CX, py - CY) > 120) continue; bill(px, py, 0, (t + i + j) % 2 ? ((t * 7 + i * 3 + j) % 3 === 0 ? firB : treeB) : lampB); } }
     }
     for (const p of peds) bill(p.x, p.y, 0, (x, y, k) => pedB(p, x, y, k));
     for (const p of parts) bill(p.x, p.y, p.z, (x, y, k) => { if (p.s) circ(x, y, .1 * k + .5, '#ffb030'); else { X.globalAlpha = Math.max(0, p.l / p.m); circ(x, y, (.3 + (1 - p.l / p.m) * .9) * k, '#777'); X.globalAlpha = 1; } });
   }
-  world5(mini, ci, cj);
+  world5(mini, ci, cj); city6(mini, ci, cj);
   L.sort((a, b) => b.d - a.d).forEach(o => o.p ? fill(o.p, o.c) : o.f());
   if (fog) { X.fillStyle = 'rgba(200,204,208,.22)'; X.fillRect(0, 0, w, h); }
   if (nf > 0) { X.fillStyle = 'rgba(4,8,30,' + .7 * nf + ')'; X.fillRect(0, 0, w, h); }
@@ -717,6 +717,98 @@ function tunnel5(cx, cy) {
   }
 }
 
+
+/* ---------- v5.2: парковки, ТЦ, сквери, вивіски, ялинки, сюрпризи ---------- */
+const lotB = (i, j) => hs(i, j, 61) > .78 && !railB(i, j) && !tunB(i, j) && !isWater(i, j) && !(hs(i, j, 8) > .88) && (dist_(i, j) === 'center' || dist_(i, j) === 'normal');
+const mallB = (i, j) => lotB(i, j) && hs(i, j, 62) > .5;
+const parkB = (i, j) => hs(i, j, 65) > .86 && !lotB(i, j) && !railB(i, j) && !tunB(i, j) && !isWater(i, j) && dist_(i, j) !== 'industry' && !(hs(i, j, 8) > .88);
+function lotAt(x, y) { const i = Math.floor(x / B), j = Math.floor(y / B); if (!lotB(i, j)) return null; const mx = x - i * B, my = y - j * B; if (mx < RW || mx > B - RW || my < RW || my > B - RW) return null; return { i, j, mx, my }; }
+function mallSolid(x, y) { const l = lotAt(x, y); return !!l && mallB(l.i, l.j) && l.mx > RW + 10 && l.mx < B - RW - 10 && l.my > B - RW - 44 && l.my < B - RW - 6; }
+const LOTS = {};
+function lotSpots(i, j) {
+  const k = i + ',' + j; if (LOTS[k]) return LOTS[k];
+  const a = [], x0 = i * B + RW, yb = (j + 1) * B - RW - (mallB(i, j) ? 44 : 0); let y = j * B + RW + 3, r = 0;
+  while (y + 5 <= yb - 2) {
+    for (let n = 0; n < 27; n++) { const x = x0 + 17 + 2.7 * n, o = hs(i * 31 + n, j * 17 + r, 63) > .2, q = hs(i * 13 + n, j * 7 + r, 64); a.push({ x, y: y + 2.5, n, o, c: o ? { x, y: y + 2.5, h: r % 2 ? PI : 0, l: 4.4, w: 1.8, v: 0, ty: q > .9 ? 2 : q > .72 ? 1 : 0, col: COLS[(q * 100 | 0) % 8], brake: false, dmg: 0, lot: 1 } : null }); }
+    y += 5; if (r % 2 === 0) y += 6.5; r++;
+  }
+  return LOTS[k] = a;
+}
+function lotStat() { const ci = Math.floor(S.x / B), cj = Math.floor(S.y / B); for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) if (lotB(i, j)) for (const s of lotSpots(i, j)) if (s.c && Math.hypot(s.x - S.x, s.y - S.y) < 110) STAT.push(s.c); }
+function firB(x, y, k) { if (k < 1.5) return; X.fillStyle = '#5a3a1a'; X.fillRect(x - .1 * k, y - .9 * k, .2 * k, .9 * k); const sn = S.season === 2; for (let q = 0; q < 4; q++) { const w = (1.5 - q * .3) * k, yb = y - (.8 + q * 1.3) * k; X.fillStyle = sn ? (q % 2 ? '#e8eef0' : '#cfdde0') : q % 2 ? '#1f5a34' : '#256b3c'; X.beginPath(); X.moveTo(x - w, yb); X.lineTo(x + w, yb); X.lineTo(x, yb - 1.9 * k); X.fill(); } }
+const MALLN = ['ТРЦ «Галактика»', 'ТЦ «Мега-Сіті»', 'ТРЦ «Аврора»', 'ТЦ «Дніпро Молл»', 'ТРЦ «Оазис»'], MALLC = [[205, 90, 60], [70, 130, 190], [150, 70, 160], [60, 160, 120], [225, 175, 50]];
+const SHOPS = [['🛒 Фреш Маркет', '#2e8b3d'], ['💊 Аптека 24', '#1f9d8b'], ['☕ Кав’ярня Лате', '#7a4a2b'], ['🍕 Піца Мама', '#c0392b'], ['📱 Техно-Лайф', '#2a6cf0'], ['👕 Модний Дім', '#8e44ad'], ['🥖 Пекарня', '#d98e2b'], ['🏦 Банк Захід', '#16467a'], ['💈 Барбершоп', '#333'], ['📚 Книгарня', '#a0522d']];
+function shopSign(s, x, y, k) { if (k < 1.3) return; const w = 4.2 * k, h = 1.1 * k; X.fillStyle = '#222'; X.fillRect(x - w / 2 - .06 * k, y - h - .06 * k, w + .12 * k, h + .12 * k); X.fillStyle = s[1]; X.fillRect(x - w / 2, y - h, w, h * .96); txt(s[0], x, y - h / 2, .46 * k, '#fff'); }
+function lotDraw(i, j, x0, x1, y0, y1, dd, mini) {
+  const mall = mallB(i, j); rect(x0, y0, x1, y1, S.season === 2 ? '#9aa0a6' : '#3d3d42', .015);
+  if (!mini && dd < 170) {
+    for (const s of lotSpots(i, j)) if (Math.hypot(s.x - CX, s.y - CY) < 70) { rect(s.x - 1.41, s.y - 2.5, s.x - 1.29, s.y + 2.5, '#ddd', .025); if (s.n === 26) rect(s.x + 1.29, s.y - 2.5, s.x + 1.41, s.y + 2.5, '#ddd', .025); }
+    for (let y = y0 + 10; y < y1 - (mall ? 44 : 4); y += 24) for (const x of [x0 + 7, x1 - 7]) if (Math.hypot(x - CX, y - CY) < 100) bill(x, y, 0, lampB);
+    if (Math.hypot(x0 - CX, y0 - CY) < 130) bill(x0 + 2, y0 + 3, 0, (x, y, k) => sign('parking', x, y, k));
+  }
+  if (!mall) return;
+  const a = x0 + 10, b = x1 - 10, ya = y1 - 44, yb = y1 - 6, cm = (a + b) / 2, cn = (ya + yb) / 2, c = MALLC[(hs(i, j, 67) * 5) | 0], nm = MALLN[(hs(i, j, 68) * 5) | 0];
+  box(cm, cn, 0, b - a, yb - ya, 0, 14, c, 0, !mini); box(cm, cn, 0, b - a + 1, yb - ya + 1, 14, 15, [60, 60, 70], -.5);
+  if (CY < ya) {
+    tq([cm - 8, ya - .05, 0], [cm + 8, ya - .05, 0], [cm + 8, ya - .05, 5], [cm - 8, ya - .05, 5], [35, 65, 90], 1, -3);
+    tq([a, ya - .05, 9], [b, ya - .05, 9], [b, ya - .05, 10.5], [a, ya - .05, 10.5], [245, 245, 250], 1, -3);
+    box(cm, ya - 2, 0, 18, 4, 5, 5.4, [230, 230, 235], -1);
+    bill(cm, ya - .8, 11.5, (x, y, k) => { if (k < .8) return; const w = 15 * k, h = 2.6 * k; X.fillStyle = '#111'; X.fillRect(x - w / 2, y - h, w, h); X.fillStyle = '#fff'; txt(nm, x, y - h / 2, 1.05 * k, '#fff'); });
+  }
+}
+function parkDraw(i, j, x0, x1, y0, y1, dd, mini) {
+  const a = x0 + 12, b = x1 - 12, c = y0 + 12, d = y1 - 12, mx = (a + b) / 2, my = (c + d) / 2, sn = S.season;
+  rect(a, c, b, d, sn === 2 ? '#eef3f6' : sn === 1 ? '#9a8a3a' : '#4f8a45', .02); rect(mx - 1.2, c, mx + 1.2, d, '#cdbf94', .025); rect(a, my - 1.2, b, my + 1.2, '#cdbf94', .025);
+  flat(Array.from({ length: 18 }, (_, k) => [mx + 18 + Math.cos(k * TAU / 18) * 11, my + 18 + Math.sin(k * TAU / 18) * 8, .03]), '#2f78b5');
+  if (mini || dd > 150) return;
+  for (let x = a + 5; x < b; x += 10) for (const y of [c, d]) box(x, y, 0, 10, .2, 0, 1, [235, 235, 235], 0);
+  for (let y = c + 5; y < d; y += 10) for (const x of [a, b]) box(x, y, 0, .2, 10, 0, 1, [235, 235, 235], 0);
+  box(mx, my, 0, 3, 3, 0, .7, [200, 200, 205], 0);
+  bill(mx, my, .8, (x, y, k) => { if (k < 2) return; X.strokeStyle = 'rgba(180,220,255,.9)'; X.lineWidth = Math.max(1, .12 * k); X.beginPath(); X.moveTo(x, y); X.lineTo(x, y - 1.6 * k); X.stroke(); circ(x, y - 1.7 * k, .2 * k, '#cfe8ff'); });
+  for (const [bx, by] of [[6, -2.5], [-6, 2.5], [2.5, 6], [-2.5, -6]]) box(mx + bx, my + by, bx ? 0 : PI / 2, 2.2, .7, 0, .5, [110, 70, 40], 0);
+  for (let p = 0; p < 5; p++) for (let q = 0; q < 5; q++) { const x = a + 8 + p * 16, y = c + 8 + q * 16; if (Math.abs(x - mx) < 4 || Math.abs(y - my) < 4 || Math.hypot(x - mx - 18, y - my - 18) < 14 || Math.hypot(x - CX, y - CY) > 100) continue; bill(x, y, 0, (p + q) % 3 === 0 ? firB : treeB); }
+}
+function city6(mini, ci, cj) {
+  const mr = mini ? 150 : 300;
+  for (let i = ci - 3; i <= ci + 3; i++) for (let j = cj - 3; j <= cj + 3; j++) {
+    const x0 = i * B + RW, x1 = (i + 1) * B - RW, y0 = j * B + RW, y1 = (j + 1) * B - RW, mx = (x0 + x1) / 2, my = (y0 + y1) / 2, dd = Math.hypot(mx - CX, my - CY);
+    if (dd > mr) continue;
+    if (lotB(i, j)) lotDraw(i, j, x0, x1, y0, y1, dd, mini);
+    else if (parkB(i, j)) parkDraw(i, j, x0, x1, y0, y1, dd, mini);
+    else if (!mini && dd < 120 && !railB(i, j) && !tunB(i, j) && !isWater(i, j) && !(hs(i, j, 8) > .88) && ['center', 'normal'].includes(dist_(i, j))) {
+      const sp = hs(i, j, 2) > .5, put = (x, y, n) => { const sh = SHOPS[(hs(i * 7 + n, j * 5 + n, 66) * SHOPS.length) | 0]; bill(x, y, 2.6, (px, py, k) => shopSign(sh, px, py, k)); };
+      if (sp) for (let y = y0 + 18, n = 0; y < y1 - 12; y += 18, n++) { put(mx - 39, y, n); put(mx + 39, y, n + 9); }
+      else for (let x = x0 + 18, n = 0; x < x1 - 12; x += 18, n++) { put(x, my - 39, n); put(x, my + 39, n + 9); }
+    }
+  }
+  if (DR.car && Math.hypot(DR.car.x - CX, DR.car.y - CY) < 220) { carItems(DR.car, mini); const d = doorObj(); box(d.x, d.y, d.h, .12, 1.1, .35, 1.15, DR.car.col, -.5); }
+}
+/* ---------- сюрпризи: двері припаркованого авто і різке гальмування ---------- */
+const DR = { car: null, t0: 0, open: 0, warned: false };
+function doorObj() { const c = DR.car, f = [Math.sin(c.h), Math.cos(c.h)], r = [Math.cos(c.h), -Math.sin(c.h)], a = DR.open, L1 = 1.1, hx = c.x + f[0] * c.l * .1 - r[0] * c.w / 2, hy = c.y + f[1] * c.l * .1 - r[1] * c.w / 2, vx = -f[0] * L1 * Math.cos(a) - r[0] * L1 * Math.sin(a), vy = -f[1] * L1 * Math.cos(a) - r[1] * L1 * Math.sin(a); return { x: hx + vx / 2, y: hy + vy / 2, h: Math.atan2(vx, vy), l: L1, w: .3 }; }
+function doorEvent() {
+  const f = [Math.sin(S.h), Math.cos(S.h)], vert = Math.abs(f[1]) > Math.abs(f[0]); let x, y, h;
+  if (vert) { x = Math.round(S.x / B) * B + (f[1] > 0 ? 1 : -1) * 5.9; y = S.y + f[1] * 55; h = f[1] > 0 ? 0 : PI; } else { y = Math.round(S.y / B) * B - (f[0] > 0 ? 1 : -1) * 5.9; x = S.x + f[0] * 55; h = f[0] > 0 ? PI / 2 : -PI / 2; }
+  const u = ((vert ? y : x) % B + B) % B; if (u < 22 || u > B - 22 || !onRoad(x, y) || segKind(x, y) || railB(Math.floor(x / B), Math.floor(y / B))) return;
+  DR.car = { x, y, h, l: 4.4, w: 1.8, v: 0, ty: 0, col: COLS[Math.random() * 8 | 0], brake: false, dmg: 0 }; DR.t0 = 0; DR.open = 0; DR.warned = false; DR.born = S.time;
+}
+function slamEvent() {
+  const f = [Math.sin(S.h), Math.cos(S.h)]; let best = null, bd = 99;
+  for (const c of cars) { if (c.cr || c.cyc || TY[c.ty].amb) continue; const dx = c.x - S.x, dy = c.y - S.y, fw = dx * f[0] + dy * f[1], lat = Math.abs(dx * f[1] - dy * f[0]); if (fw > 14 && fw < 45 && lat < 2.6 && Math.abs(angd(c.h, S.h)) < .6 && fw < bd) { best = c; bd = fw; } }
+  if (best) { best.slam = S.time + 2.6; toast('⚠ Попереду різко гальмують!', 'bad'); }
+}
+function surprises(dt, sp) {
+  for (const c of cars) if (c.slam) { if (c.slam > S.time) { c.v = Math.max(0, c.v - 16 * dt); c.brake = true; } else c.slam = 0; }
+  if (!S.nextSu) S.nextSu = S.time + 35;
+  if (S.time > S.nextSu && sp > 20 && !EX && !S.pol && !lotAt(S.x, S.y)) { S.nextSu = S.time + 50 + Math.random() * 60; if (Math.random() < .5 && !DR.car) doorEvent(); else slamEvent(); }
+  const c = DR.car; if (!c) return;
+  const dx = S.x - c.x, dy = S.y - c.y, dist = Math.hypot(dx, dy);
+  if (dist < 24) { DR.open = Math.min(1.25, DR.open + dt * 2.6); if (!DR.warned) { DR.warned = true; toast('🚪 Водій відчинив двері!', 'bad'); } }
+  if (S.time - DR.born > 70 || (dist > 30 && dx * Math.sin(S.h) + dy * Math.cos(S.h) > 0)) { DR.car = null; return; }
+  const hit = o => obb(PL(), o) && (o !== c || true);
+  if (hit(c) || hit(doorObj())) { const hard = Math.abs(S.speed); S.x = S.px; S.y = S.py; S.h = S.ph0; S.speed *= -.2; if (can('dorhit', 1.5)) { S.shake = Math.min(1, .3 + hard / 20); S.flash = S.shake * .8; thud(); if (hard > 4) hurt(Math.min(20, 3 + hard * .5)); fine(10, 'Зіткнення з авто / відчиненими дверима!'); } }
+}
+
 /* ---------- приладова панель ---------- */
 function gauge(c, cx, cy, r, max, val, step, lab, red, unit) {
   c.fillStyle = '#0b0f14'; c.strokeStyle = '#666'; c.lineWidth = 3; c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fill(); c.stroke();
@@ -760,6 +852,7 @@ const hasSTO = (i, j) => hs(i, j, 80) > .85 && !(hs(i, j, 9) > .93);
 function inSTO(x, y) { const c = cell(x, y); return hasSTO(c.i, c.j) && c.rx < -RW - .3 && c.rx > -RW - 8.5 && c.ry >= 66 && c.ry <= 80; }
 function inPar(x, y) { const c = cell(x, y); return hs(c.i, c.j, 60) > .8 && c.rx > RW - .2 && c.rx < RW + 3.8 && c.ry > 64 && c.ry < 92; }
 function offOk(x, y) {
+  if (lotAt(x, y)) return true;
   const c = cell(x, y), edge = c.ry >= 23 && c.ry <= 40;
   if (inPar(x, y) || inSTO(x, y)) return true;
   if (hs(c.i, c.j, 1) > .6 && edge && c.rx > RW - .2 && c.rx < RW + 7) return true;
@@ -1015,7 +1108,7 @@ function walk(dt, sp) {
 
 /* ---------- щокадрове оновлення v5 ---------- */
 function upd5(dt, sp) {
-  walk(dt, sp); passenger(dt, sp); service(dt, sp); sensors(sp); examStep(dt, sp);
+  walk(dt, sp); passenger(dt, sp); surprises(dt, sp); service(dt, sp); sensors(sp); examStep(dt, sp);
   if (S.br.pull && sp > 8) S.h += .018 * dt * Math.min(1, sp / 40);
   if (onIce(S.x, S.y) && sp > 18) { S.h += Math.sin(S.time * 4) * .22 * dt * Math.min(1, sp / 50) * (1 + Math.abs(S.steer) * 2); if (can('icet', 20)) toast('🧊 Ожеледь! Без різких рухів', 'bad'); }
   for (const c of cars) {
@@ -1055,7 +1148,7 @@ function world5(mini, ci, cj) {
       for (let n = 0; n < 3; n++) box(cx + RW + 6.5, cy + 45 + n * 7, 0, 2.4, 6, 0, 2.5, [[170, 70, 40], [40, 100, 140], [70, 120, 70]][n], 0);
     }
     if (dk === 'private' && !railB(i, j) && !tunB(i, j) && dd < 120) for (let y = cy + RW + 12.5; y < cy + B - RW - 14; y += 5) for (const x of [cx + RW + 11.5, cx - RW - 11.5]) if (Math.hypot(x - CX, y - CY) < 70) box(x, y + 2, 0, .15, 3.6, 0, 1.2, [150, 105, 60], 0);
-    if (dk === 'center' && dd < 190 && !railB(i, j) && !tunB(i, j)) box(cx + B / 2, cy + B / 2, 0, 2, 2, 0, 135, [180, 200, 220], 0);
+    if (dk === 'center' && dd < 190 && !railB(i, j) && !tunB(i, j) && !lotB(i, j) && !parkB(i, j)) box(cx + B / 2, cy + B / 2, 0, 2, 2, 0, 135, [180, 200, 220], 0);
   }
   /* лід, калюжі листя */
   if (sn) {
